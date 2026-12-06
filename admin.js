@@ -20,7 +20,7 @@
   const ERR = (e) => {
     const m = (e && e.message) || String(e);
     if (/foreign key/i.test(m)) return 'Запис використовується (напр. у розрахунках). Вимкніть його замість видалення.';
-    if (/duplicate key|unique/i.test(m)) return 'Така назва вже є.';
+    if (/duplicate key|unique/i.test(m)) return 'Такий запис уже є (для розрахунку: та сама назва в тому ж підрозділі й КП).';
     if (/Invalid login/i.test(m)) return 'Невірний email або пароль.';
     return m;
   };
@@ -30,10 +30,18 @@
       return {
         TABS, tab: 'crews', session: null, isAdmin: false,
         email: '', password: '', busy: false, error: '',
-        rows: [], units: [], cps: [], draft: {}, secret: {}, status: {}, toast: null,
+        rows: [], units: [], cps: [], filter: '', draft: {}, secret: {}, status: {}, toast: null,
       };
     },
-    computed: { current() { return TABS.find(t => t.id === this.tab) || {}; } },
+    computed: {
+      current() { return TABS.find(t => t.id === this.tab) || {}; },
+      filteredRows() {
+        const f = this.filter.trim().toLowerCase();
+        if (!f) return this.rows;
+        const un = Object.fromEntries(this.units.map(u => [u.id, u.name])), cp = Object.fromEntries(this.cps.map(c => [c.id, c.name]));
+        return this.rows.filter(r => [r.name, un[r.unit_id], cp[r.command_post_id]].some(x => String(x || '').toLowerCase().includes(f)));
+      },
+    },
     async mounted() {
       const { data } = await sb.auth.getSession();
       await this.setSession(data.session);

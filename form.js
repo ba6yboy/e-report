@@ -126,6 +126,19 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
     },
     computed: {
       crew() { return this.lists && this.lists.crews.find(c => c.id === this.f.crewId) || null; },
+      // Розрахунки згруповані за КП. Якщо в одному КП дві однакові назви, у підписі додається підрозділ.
+      crewGroups() {
+        const groups = new Map();
+        for (const c of (this.lists && this.lists.crews) || []) {
+          const k = cpName(c.cp);
+          if (!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(c);
+        }
+        return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'uk')).map(([cp, crews]) => {
+          const n = {}; crews.forEach(c => { n[c.name] = (n[c.name] || 0) + 1; });
+          return { cp, crews: crews.map(c => ({ id: c.id, label: n[c.name] > 1 ? `${c.name} · ${c.unit}` : c.name })) };
+        });
+      },
       cpLabel() { return this.crew ? `ПУ-${cpName(this.crew.cp)}` : ''; },
       notDetected() { return this.f.result === 'не застосовувалась' && this.f.detectionMode === 'акустично/візуально не виявлено'; },
       showHeight() { return !this.notDetected && this.f.result !== 'вибух'; },

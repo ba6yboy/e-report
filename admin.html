@@ -44,9 +44,13 @@
       <!-- Розрахунки -->
       <template v-if="tab === 'crews'">
         <p class="muted">Розрахунок визначає підрозділ і КП у тексті доповіді. Вимкнений розрахунок зникає зі списку у формі, але старі доповіді лишаються.</p>
+        <div class="addrow" style="margin:0 0 10px">
+          <input v-model="filter" placeholder="Пошук: назва, підрозділ або КП">
+          <span class="muted" style="flex:0 0 auto;align-self:center">{{ filteredRows.length }} з {{ rows.length }}</span>
+        </div>
         <table>
           <tr><th>Розрахунок</th><th>Підрозділ</th><th>КП</th><th>Порядок</th><th>Активний</th><th></th></tr>
-          <tr v-for="r in rows" :key="r.id" :class="{ off: !r.active }">
+          <tr v-for="r in filteredRows" :key="r.id" :class="{ off: !r.active }">
             <td><input v-model="r.name" @change="save(r)"></td>
             <td><select v-model="r.unit_id" @change="save(r)"><option v-for="u in units" :key="u.id" :value="u.id">{{ u.name }}</option></select></td>
             <td><select v-model="r.command_post_id" @change="save(r)"><option v-for="c in cps" :key="c.id" :value="c.id">{{ c.name }}</option></select></td>
