@@ -121,15 +121,31 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
         lists: null, listsFromCache: false,
         f: Object.assign(emptyForm(), load(LS.form, {})),
         outbox: load(LS.outbox, []),
-        sending: false, showErr: false, toast: null,
+        sending: false, showErr: false, toast: null, crewQuery: '',
       };
     },
     computed: {
       crew() { return this.lists && this.lists.crews.find(c => c.id === this.f.crewId) || null; },
       // Розрахунки згруповані за КП. Якщо в одному КП дві однакові назви, у підписі додається підрозділ.
+      crewFiltered() {
+        const all = (this.lists && this.lists.crews) || [];
+        const norm = v => String(v || '').toLowerCase().replace(/["«»'’]/g, '').replace(/\s+/g, ' ').trim();
+        const words = norm(this.crewQuery).split(' ').filter(Boolean);
+        if (!words.length) return all;
+        // Кожне слово запиту має бути початком якогось слова в назві, в/ч чи КП
+        // ("3" знайде «Дуплет 3», але не «А3066»; "3066" знайде в/ч А3066).
+        return all.filter(c => {
+          const tokens = norm(`${c.name} ${c.unit} ${c.cp}`).split(/[\s\-–/.,()]+/).filter(Boolean);
+          const unitNum = String(c.unit || '').replace(/^\D+/, '');
+          return words.every(w => tokens.some(t => t.startsWith(w)) || (w.length >= 3 && unitNum.startsWith(w)));
+        });
+      },
+      crewMatches() { return this.crewFiltered.length; },
       crewGroups() {
         const groups = new Map();
-        for (const c of (this.lists && this.lists.crews) || []) {
+        const shown = new Set(this.crewFiltered.map(c => c.id));
+        if (this.f.crewId) shown.add(this.f.crewId); // обраний розрахунок не зникає зі списку
+        for (const c of ((this.lists && this.lists.crews) || []).filter(c => shown.has(c.id))) {
           const k = cpName(c.cp);
           if (!groups.has(k)) groups.set(k, []);
           groups.get(k).push(c);
@@ -161,6 +177,8 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
       outbox: { deep: true, handler(v) { store(LS.outbox, v); } },
       'f.result'(v) { if (v === 'вибух') { this.f.height = ''; this.f.krok = ''; } },
       'f.targetClass'(v) { if (v !== 'БПЛА') this.f.type = ''; },
+      // Якщо пошук лишив один розрахунок, обираємо його одразу.
+      crewFiltered(list) { if (this.crewQuery.trim() && list.length === 1) this.f.crewId = list[0].id; },
     },
     async mounted() {
       if (this.code) await this.login(this.code, true);

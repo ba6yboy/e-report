@@ -44,6 +44,10 @@
     <!-- РОЗРАХУНОК -->
     <div class="field">
       <label for="crew">Розрахунок:</label>
+      <div class="row">
+        <input id="crewSearch" type="search" v-model="crewQuery" placeholder="Пошук: назва, номер, в/ч або КП" autocomplete="off">
+        <span v-if="crewQuery" class="muted shrink">{{ crewMatches }} знайдено</span>
+      </div>
       <select id="crew" v-model="f.crewId" :class="{ empty: !f.crewId, invalid: showErr && !f.crewId }">
         <option value="" disabled hidden>Оберіть зі списку</option>
         <optgroup v-for="g in crewGroups" :key="g.cp" :label="'ПУ-' + g.cp">
