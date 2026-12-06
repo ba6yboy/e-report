@@ -1,0 +1,11 @@
+// Налаштування підключення до Supabase.
+// Візьміть значення в Supabase → Project Settings → API (або Data API):
+//   SUPABASE_URL      — Project URL, напр. https://abcdefgh.supabase.co
+//   SUPABASE_ANON_KEY — publishable key (sb_publishable_...) або anon public key (eyJ...).
+// Цей ключ публічний, його можна викладати на GitHub Pages: без коду доступу чи входу адміна
+// він не дає доступу до жодних даних (див. supabase/schema.sql).
+window.APP_CONFIG = {
+  SUPABASE_URL: 'https://xzdwotdetfhtixaxoawh.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_E1aj28DT4F9p14I9fyTTSg_lexRC2GU',
+  REGION: 'Сумська',
+};

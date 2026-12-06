@@ -1,0 +1,228 @@
+'use strict';
+// Форма доповіді «Застосування». Списки беруться з Supabase (функція form_lists),
+// готова доповідь надсилається функцією submit_report, а дашборд на ПК забирає її сам.
+
+const RESULTS = ['не застосовувалась', 'не знищено', 'ЗНИЩЕНО', 'вибух'];
+
+// Назва КП без префікса: "ПУ КУБИК" / "КП-Кубик" -> "КУБИК"
+function cpName(cp) {
+  return String(cp || '').replace(/^\s*(ПУ|КП)(?=[\s\-–.]|$)[\s\-–.]*/i, '').trim().toUpperCase();
+}
+
+function formatDate(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+}
+
+// Текст доповіді. Формат той самий, що в rew_1, з такими змінами:
+// заголовок з КП, "Розрахунок:" замість "Позивний:", область фіксована, витрата з "шт.".
+function buildReportText(f, crew, region) {
+  const notDetected = f.result === 'не застосовувалась' && f.detectionMode === 'акустично/візуально не виявлено';
+  let angle = f.angle, distance = f.distance, height = f.height, krok = f.krok;
+  if (!notDetected) {
+    angle = angle || '0'; distance = distance || '0'; height = height || '0'; krok = krok || '0';
+  }
+  if (f.result === 'вибух' && f.explosionPlace === 'на землі') height = '0';
+  const tn = f.targetNumber && !/^0+$/.test(f.targetNumber) ? f.targetNumber : 'б/н';
+  const weapons = (f.weapons || []).filter(Boolean).join(', ');
+  const tgt = () => {
+    let s = '';
+    if (f.targetCount) s += ` ${f.targetCount}`;
+    if (f.targetClass) s += ` ${f.targetClass}`;
+    if (f.targetClass === 'БПЛА' && f.type) s += ` ${f.type}`;
+    return s;
+  };
+
+  const lines = [];
+  lines.push(`Доповідь застосування ПУ-${crew ? cpName(crew.cp) : ''}`);
+  lines.push(`Дата: ${formatDate(f.date)}`);
+  lines.push(`Час: ${f.time || ''}`);
+  lines.push(`№ цілі: ${tn}`);
+  lines.push(`Результат: ${f.result || ''}`);
+  lines.push(`Н.П.: ${(f.np || '').trim()}`);
+  lines.push(`Обл.: ${region}`);
+  lines.push(`Підрозділ: ${crew ? crew.unit : ''}`);
+  lines.push(`Розрахунок: ${crew ? crew.name : ''}`);
+  lines.push(`Зброя: ${weapons}`);
+  if (!notDetected) lines.push(`Висота: ${height}`);
+
+  let opis;
+  if (f.result === 'вибух') {
+    const word = Number(f.explosionCount) > 1 ? 'вибухи' : 'вибух';
+    opis = `А-${angle}, Д-${distance} ${word} ${f.explosionCount || ''} ${f.explosionPlace || ''} ${(f.explosionStatus || '').trim()}`;
+  } else if (f.result === 'не застосовувалась') {
+    if (notDetected) opis = f.detectionMode;
+    else {
+      opis = `А-${angle}, Д-${distance}, К-${krok}`;
+      if (f.detectionMode) opis += `, ${f.detectionMode}`;
+      opis += tgt();
+    }
+  } else {
+    opis = `А-${angle}, Д-${distance}, К-${krok}`;
+    if (f.result === 'не знищено') opis += ', обстріляно';
+    else if (f.result === 'ЗНИЩЕНО') opis += ', ЗНИЩЕНО';
+    opis += tgt();
+  }
+  const personnel = (f.personnel || []).filter(p => p.rank && p.pib && p.pib.trim()).map(p => `${p.rank} ${p.pib.trim()}`).join(', ');
+  if (personnel) opis += `, ${personnel}`;
+  lines.push(`Опис: ${opis.replace(/\s+/g, ' ').replace(/ ,/g, ',').trim()}`);
+
+  const comment = (f.comment || '').trim().replace(/\s*\n\s*/g, ' ');
+  lines.push(`Коментар: ${comment || '-'}`);
+
+  if (f.result !== 'не застосовувалась' && f.result !== 'вибух') {
+    const grouped = {};
+    for (const r of f.rozxid || []) {
+      const q = parseInt(r.quantity, 10);
+      if (!r.type || isNaN(q) || q <= 0) continue;
+      grouped[r.type] = (grouped[r.type] || 0) + q;
+    }
+    for (const [t, q] of Object.entries(grouped)) lines.push(`${t} - ${q} шт.`);
+  }
+  return lines.join('\n');
+}
+
+if (typeof module !== 'undefined') module.exports = { buildReportText, cpName, RESULTS };
+
+// ===================== Інтерфейс (лише в браузері) =====================
+if (typeof window !== 'undefined' && window.Vue) (function () {
+  const cfg = window.APP_CONFIG || {};
+  const configMissing = !cfg.SUPABASE_URL || /YOUR-/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY);
+  const sb = configMissing ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const LS = { code: 'rf_code', lists: 'rf_lists', form: 'rf_form', outbox: 'rf_outbox' };
+  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
+  const store = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+  const pad = n => String(n).padStart(2, '0');
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
+
+  const emptyForm = (keep = {}) => ({
+    crewId: keep.crewId || '', np: keep.np || '', date: today(), time: '',
+    weapons: keep.weapons && keep.weapons.length ? [...keep.weapons] : [''],
+    targetNumber: '', height: '', result: '',
+    angle: '', distance: '', krok: '',
+    targetCount: '', targetClass: '', type: '', detectionMode: '',
+    rozxid: [{ type: '', quantity: '' }],
+    personnel: keep.personnel && keep.personnel.length ? keep.personnel.map(p => ({ ...p })) : [{ rank: '', pib: '' }],
+    explosionCount: '', explosionPlace: '', explosionStatus: '',
+    comment: '',
+  });
+
+  // Помилки, через які повторювати надсилання немає сенсу (невірний код, вимкнений розрахунок тощо).
+  const isFatal = (err) => err && (err.code === '28000' || err.code === 'P0001' || /Невірний|Розрахунок|Некоректний/.test(err.message || ''));
+
+  Vue.createApp({
+    data() {
+      return {
+        RESULTS, configMissing, region: cfg.REGION || 'Сумська',
+        code: load(LS.code, ''), codeInput: '', loginError: '', loading: false,
+        lists: null, listsFromCache: false,
+        f: Object.assign(emptyForm(), load(LS.form, {})),
+        outbox: load(LS.outbox, []),
+        sending: false, showErr: false, toast: null,
+      };
+    },
+    computed: {
+      crew() { return this.lists && this.lists.crews.find(c => c.id === this.f.crewId) || null; },
+      cpLabel() { return this.crew ? `ПУ-${cpName(this.crew.cp)}` : ''; },
+      notDetected() { return this.f.result === 'не застосовувалась' && this.f.detectionMode === 'акустично/візуально не виявлено'; },
+      showHeight() { return !this.notDetected && this.f.result !== 'вибух'; },
+      showRozxid() { return this.f.result && this.f.result !== 'не застосовувалась' && this.f.result !== 'вибух'; },
+      reportText() { return buildReportText(this.f, this.crew, this.region); },
+      errors() {
+        const e = [], f = this.f;
+        if (!f.crewId || !this.crew) e.push('Оберіть розрахунок');
+        if (!f.np.trim()) e.push('Вкажіть населений пункт');
+        if (!f.date) e.push('Вкажіть дату');
+        if (!f.time) e.push('Вкажіть час');
+        if (!f.result) e.push('Оберіть результат');
+        if (f.result && f.result !== 'не застосовувалась' && !f.weapons.some(Boolean)) e.push('Оберіть зброю');
+        if (f.date && f.date > today()) e.push('Дата в майбутньому');
+        return e;
+      },
+    },
+    watch: {
+      f: { deep: true, handler(v) { store(LS.form, v); } },
+      outbox: { deep: true, handler(v) { store(LS.outbox, v); } },
+      'f.result'(v) { if (v === 'вибух') { this.f.height = ''; this.f.krok = ''; } },
+      'f.targetClass'(v) { if (v !== 'БПЛА') this.f.type = ''; },
+    },
+    async mounted() {
+      if (this.code) await this.login(this.code, true);
+      this.flushOutbox();
+      window.addEventListener('online', () => { this.refreshLists(); this.flushOutbox(); });
+      setInterval(() => this.flushOutbox(), 60000);
+    },
+    methods: {
+      upper(v) { return v.toUpperCase().replace(/[^А-ЯІЇЄҐA-Z0-9 '’()\-.]/g, ''); },
+      digits(v, n) { return String(v).replace(/\D/g, '').slice(0, n); },
+      deg(v) { const d = String(v).replace(/\D/g, '').slice(0, 3); return d && +d > 360 ? '360' : d; },
+      setNow() { const d = new Date(); this.f.time = `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (!this.f.date) this.f.date = today(); },
+      notify(text, kind = 'ok', ms = 3500) { this.toast = { text, kind }; clearTimeout(this._t); this._t = setTimeout(() => (this.toast = null), ms); },
+
+      async login(code, silent) {
+        if (!sb) { this.loginError = 'Сайт не налаштований (config.js).'; return; }
+        this.loading = true; this.loginError = '';
+        const { data, error } = await sb.rpc('form_lists', { p_code: code });
+        this.loading = false;
+        if (!error) {
+          this.code = code; store(LS.code, code);
+          this.lists = data; this.listsFromCache = false; store(LS.lists, data);
+          if (this.f.crewId && !data.crews.some(c => c.id === this.f.crewId)) this.f.crewId = '';
+          return;
+        }
+        if (error.code === '28000') {
+          this.loginError = 'Невірний код доступу';
+          this.code = ''; localStorage.removeItem(LS.code); this.lists = null;
+        } else {
+          const cached = load(LS.lists, null);
+          if (silent && cached) { this.lists = cached; this.listsFromCache = true; }
+          else this.loginError = 'Немає зв’язку з сервером: ' + (error.message || error);
+        }
+      },
+      refreshLists() { if (this.code) this.login(this.code, true); },
+      logout() { this.code = ''; this.lists = null; localStorage.removeItem(LS.code); localStorage.removeItem(LS.lists); },
+
+      async send() {
+        this.showErr = true;
+        if (this.errors.length) { this.notify('Заповніть обов’язкові поля', 'err'); return; }
+        const item = { client_id: uuid(), crew_id: this.f.crewId, text: this.reportText, payload: { ...JSON.parse(JSON.stringify(this.f)), region: this.region }, ts: Date.now() };
+        this.outbox.push(item);
+        const keep = { crewId: this.f.crewId, np: this.f.np, weapons: this.f.weapons.filter(Boolean), personnel: this.f.personnel };
+        this.f = emptyForm(keep);
+        this.showErr = false;
+        const ok = await this.flushOutbox(true);
+        if (ok) this.notify('Доповідь надіслано ✓');
+        else this.notify('Немає зв’язку. Доповідь збережено, буде надіслана автоматично.', 'err', 6000);
+      },
+
+      // Надсилає черговані доповіді. Повертає true, якщо черга порожня.
+      async flushOutbox(force) {
+        if (!sb || !this.code || this._flushing) return !this.outbox.length;
+        this._flushing = true; this.sending = true;
+        try {
+          for (const item of [...this.outbox]) {
+            if (item.error && !force) continue;
+            const { error } = await sb.rpc('submit_report', { p_code: this.code, p_client_id: item.client_id, p_crew_id: item.crew_id, p_text: item.text, p_payload: item.payload });
+            if (!error) { this.outbox = this.outbox.filter(x => x.client_id !== item.client_id); continue; }
+            if (isFatal(error)) { const o = this.outbox.find(x => x.client_id === item.client_id); if (o) o.error = error.message; continue; }
+            break; // мережа недоступна — спробуємо пізніше
+          }
+        } finally { this._flushing = false; this.sending = false; }
+        return !this.outbox.length;
+      },
+
+      async copy() {
+        try { await navigator.clipboard.writeText(this.reportText); this.notify('Скопійовано'); }
+        catch { this.notify('Не вдалося скопіювати', 'err'); }
+      },
+      clearForm(ask) {
+        if (ask && !confirm('Очистити форму? Розрахунок і особовий склад залишаться.')) return;
+        this.f = emptyForm({ crewId: this.f.crewId, personnel: this.f.personnel });
+        this.showErr = false;
+      },
+    },
+  }).mount('#app');
+})();

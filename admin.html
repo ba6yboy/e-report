@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Адмін-панель — доповіді</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" class="wrap wide" v-cloak>
+
+  <!-- ===== Вхід ===== -->
+  <div v-if="!session" class="card" style="max-width:420px;margin:40px auto">
+    <h1>АДМІН-ПАНЕЛЬ</h1>
+    <form @submit.prevent="signIn">
+      <div class="field"><label>Email</label><input v-model="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label>Пароль</label><input v-model="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn primary" style="width:100%" :disabled="busy">{{ busy ? 'Вхід…' : 'Увійти' }}</button>
+      <p v-if="error" class="errors" style="padding:0">{{ error }}</p>
+    </form>
+  </div>
+
+  <div v-else-if="!isAdmin" class="card" style="max-width:420px;margin:40px auto">
+    <h1>НЕМАЄ ДОСТУПУ</h1>
+    <p class="muted">Обліковий запис {{ session.user.email }} не додано до адміністраторів (таблиця admins).</p>
+    <button class="btn" @click="signOut">Вийти</button>
+  </div>
+
+  <!-- ===== Панель ===== -->
+  <div v-else>
+    <div class="topline">
+      <span>{{ session.user.email }}</span>
+      <span><a class="link" href="./">Форма</a> · <button class="link" @click="signOut">Вийти</button></span>
+    </div>
+    <div class="tabs">
+      <button v-for="t in TABS" :key="t.id" :class="['tab', { active: tab === t.id }]" @click="open(t.id)">{{ t.title }}</button>
+    </div>
+
+    <div class="card">
+      <!-- Розрахунки -->
+      <template v-if="tab === 'crews'">
+        <p class="muted">Розрахунок визначає підрозділ і КП у тексті доповіді. Вимкнений розрахунок зникає зі списку у формі, але старі доповіді лишаються.</p>
+        <table>
+          <tr><th>Розрахунок</th><th>Підрозділ</th><th>КП</th><th>Порядок</th><th>Активний</th><th></th></tr>
+          <tr v-for="r in rows" :key="r.id" :class="{ off: !r.active }">
+            <td><input v-model="r.name" @change="save(r)"></td>
+            <td><select v-model="r.unit_id" @change="save(r)"><option v-for="u in units" :key="u.id" :value="u.id">{{ u.name }}</option></select></td>
+            <td><select v-model="r.command_post_id" @change="save(r)"><option v-for="c in cps" :key="c.id" :value="c.id">{{ c.name }}</option></select></td>
+            <td class="num"><input v-model.number="r.sort" type="number" @change="save(r)"></td>
+            <td class="act"><input type="checkbox" v-model="r.active" @change="save(r)" style="width:auto"></td>
+            <td class="act"><button class="btn danger small" @click="remove(r)">Видалити</button></td>
+          </tr>
+        </table>
+        <div class="addrow">
+          <input v-model="draft.name" placeholder="Назва розрахунку, напр. МВГ Сокіл">
+          <select v-model="draft.unit_id" :class="{ empty: !draft.unit_id }"><option value="" disabled hidden>Підрозділ</option><option v-for="u in units" :key="u.id" :value="u.id">{{ u.name }}</option></select>
+          <select v-model="draft.command_post_id" :class="{ empty: !draft.command_post_id }"><option value="" disabled hidden>КП</option><option v-for="c in cps" :key="c.id" :value="c.id">{{ c.name }}</option></select>
+          <button class="btn primary" @click="add">Додати</button>
+        </div>
+        <p v-if="!units.length || !cps.length" class="muted">Спершу додайте підрозділи і КП на відповідних вкладках.</p>
+      </template>
+
+      <!-- Прості списки -->
+      <template v-else-if="current.simple">
+        <p class="muted">{{ current.hint }}</p>
+        <table>
+          <tr><th>Назва</th><th>Порядок</th><th>Активний</th><th></th></tr>
+          <tr v-for="r in rows" :key="r.id" :class="{ off: !r.active }">
+            <td><input v-model="r.name" @change="save(r)"></td>
+            <td class="num"><input v-model.number="r.sort" type="number" @change="save(r)"></td>
+            <td class="act"><input type="checkbox" v-model="r.active" @change="save(r)" style="width:auto"></td>
+            <td class="act"><button class="btn danger small" @click="remove(r)">Видалити</button></td>
+          </tr>
+        </table>
+        <div class="addrow">
+          <input v-model="draft.name" :placeholder="current.placeholder" @keyup.enter="add">
+          <button class="btn primary" @click="add">Додати</button>
+        </div>
+      </template>
+
+      <!-- Доповіді -->
+      <template v-else-if="tab === 'reports'">
+        <p class="muted">Останні 200 доповідей у базі. Дашборд на ПК забирає їх автоматично. Видалення тут не прибирає доповідь із дашборда, якщо він її вже забрав.</p>
+        <details v-for="r in rows" :key="r.id" class="report">
+          <summary>#{{ r.id }} · {{ fmt(r.created_at) }} · {{ r.crew_name }} · № {{ r.target_no || 'б/н' }} · {{ r.result }}</summary>
+          <pre class="preview" style="margin-top:8px">{{ r.text }}</pre>
+          <button class="btn danger small" style="margin-top:8px" @click="remove(r)">Видалити</button>
+        </details>
+        <p v-if="!rows.length" class="muted">Доповідей ще немає.</p>
+      </template>
+
+      <!-- Налаштування -->
+      <template v-else-if="tab === 'settings'">
+        <h2>Код доступу до форми</h2>
+        <p class="muted">Його вводять розрахунки при першому відкритті форми. Після зміни всім треба ввести новий код. {{ status.form_code ? 'Змінено ' + fmt(status.form_code) : 'Ще не задано: форма не працюватиме.' }}</p>
+        <div class="addrow"><input v-model="secret.form_code" type="text" placeholder="Новий код (від 6 символів)" autocomplete="off"><button class="btn primary" @click="setSecret('form_code')">Зберегти</button></div>
+        <h2>Ключ дашборда</h2>
+        <p class="muted">Вкажіть той самий ключ у файлі supabase.config.json дашборда на ПК. {{ status.dashboard_key ? 'Змінено ' + fmt(status.dashboard_key) : 'Ще не задано.' }}</p>
+        <div class="addrow"><input v-model="secret.dashboard_key" type="text" placeholder="Довгий випадковий ключ" autocomplete="off"><button class="btn" @click="secret.dashboard_key = randomKey()">Згенерувати</button><button class="btn primary" @click="setSecret('dashboard_key')">Зберегти</button></div>
+        <p class="muted">Ключ видно лише зараз: скопіюйте його перед збереженням. У базі зберігається тільки хеш.</p>
+      </template>
+    </div>
+  </div>
+
+  <div v-if="toast" :class="['toast', toast.kind]">{{ toast.text }}</div>
+</div>
+<script src="admin.js"></script>
+</body>
+</html>
