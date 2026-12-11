@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Є-Доповідь | Застосування</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" class="wrap" v-cloak>
+
+  <!-- ===== Вхід за кодом доступу ===== -->
+  <div v-if="!lists" class="card">
+    <h1>ДОПОВІДЬ «ЗАСТОСУВАННЯ»</h1>
+    <div v-if="configMissing" class="banner err">Сайт ще не налаштований: заповніть config.js (адреса і ключ Supabase).</div>
+    <form @submit.prevent="login(codeInput)">
+      <div class="field">
+        <label for="code">Код доступу</label>
+        <input id="code" type="password" v-model="codeInput" autocomplete="current-password" placeholder="Отримайте в адміністратора">
+      </div>
+      <button class="btn primary" style="width:100%" :disabled="loading || !codeInput">{{ loading ? 'Перевірка…' : 'Увійти' }}</button>
+      <p v-if="loginError" class="errors" style="padding:0;list-style:none">{{ loginError }}</p>
+    </form>
+  </div>
+
+  <!-- ===== Форма ===== -->
+  <div v-else class="card">
+    <div class="topline">
+      <span>{{ listsFromCache ? 'Списки з кешу (немає зв’язку)' : 'Списки оновлено' }}</span>
+      <span><button class="link" @click="refreshLists">Оновити</button> · <button class="link" @click="logout">Вийти</button></span>
+    </div>
+    <div v-if="outbox.length" class="banner warn">
+      Не надіслано: {{ outbox.length }}. Форма надішле автоматично, щойно з’явиться зв’язок.
+      <button class="link" @click="flushOutbox(true)">Надіслати зараз</button>
+      <div v-for="o in outbox.filter(x => x.error)" :key="o.client_id" class="muted">№ {{ o.payload.targetNumber || 'б/н' }}, {{ o.payload.time }}: {{ o.error }}</div>
+    </div>
+
+    <h1>ЗАСТОСУВАННЯ</h1>
+
+    <!-- РОЗРАХУНОК -->
+    <div class="field">
+      <label for="crew">Розрахунок:</label>
+      <div class="row">
+        <input id="crewSearch" type="search" v-model="crewQuery" placeholder="Пошук: назва, номер, в/ч або КП" autocomplete="off">
+        <span v-if="crewQuery" class="muted shrink">{{ crewMatches }} знайдено</span>
+      </div>
+      <select id="crew" v-model="f.crewId" :class="{ empty: !f.crewId, invalid: showErr && !f.crewId }">
+        <option value="" disabled hidden>Оберіть зі списку</option>
+        <optgroup v-for="g in crewGroups" :key="g.cp" :label="'ПУ-' + g.cp">
+          <option v-for="c in g.crews" :key="c.id" :value="c.id">{{ c.label }}</option>
+        </optgroup>
+      </select>
+      <div v-if="crew" class="info">
+        <b>Підрозділ</b><span>{{ crew.unit }}</span>
+        <b>КП</b><span>{{ cpLabel }}</span>
+      </div>
+    </div>
+
+    <!-- Н.П. / ОБЛАСТЬ -->
+    <div class="field">
+      <label for="np">Н.П.:</label>
+      <input id="np" v-model="f.np" @input="f.np = upper($event.target.value)" placeholder="Впишіть" maxlength="60" :class="{ invalid: showErr && !f.np.trim() }">
+    </div>
+    <div class="field">
+      <label>Область:</label>
+      <input :value="region" readonly class="fixed">
+    </div>
+
+    <!-- ДАТА / ЧАС -->
+    <div class="row">
+      <div class="field">
+        <label for="date">Дата:</label>
+        <input id="date" type="date" v-model="f.date" :class="{ invalid: showErr && !f.date }">
+      </div>
+      <div class="field">
+        <label for="time">Час:</label>
+        <div class="row">
+          <input id="time" type="time" v-model="f.time" :class="{ invalid: showErr && !f.time }">
+          <button type="button" class="btn small shrink" @click="setNow">Зараз</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ЗБРОЯ -->
+    <div class="field">
+      <label>Зброя:</label>
+      <div class="col">
+        <div v-for="(w, i) in f.weapons" :key="i" class="row">
+          <select v-model="f.weapons[i]" :class="{ empty: !w }">
+            <option value="" disabled hidden>Оберіть зі списку</option>
+            <option v-for="o in lists.weapon" :key="o" :value="o">{{ o }}</option>
+          </select>
+          <button v-if="f.weapons.length > 1" type="button" class="btn danger small shrink" @click="f.weapons.splice(i, 1)">✕</button>
+        </div>
+        <button type="button" class="btn small add" @click="f.weapons.push('')">+ Додати зброю</button>
+      </div>
+    </div>
+
+    <!-- № ЦІЛІ / ВИСОТА -->
+    <div class="row">
+      <div class="field">
+        <label for="tn">№ цілі:</label>
+        <input id="tn" v-model="f.targetNumber" @input="f.targetNumber = digits($event.target.value, 4)" inputmode="numeric" placeholder="0000 (б/н)">
+      </div>
+      <div v-if="showHeight" class="field">
+        <label for="h">Висота:</label>
+        <input id="h" v-model="f.height" @input="f.height = digits($event.target.value, 4)" inputmode="numeric" placeholder="0000">
+      </div>
+    </div>
+
+    <!-- РЕЗУЛЬТАТ -->
+    <div class="field">
+      <label>Результат:</label>
+      <select v-model="f.result" :class="{ empty: !f.result, invalid: showErr && !f.result }">
+        <option value="" disabled hidden>Оберіть зі списку</option>
+        <option v-for="r in RESULTS" :key="r" :value="r">{{ r }}</option>
+      </select>
+    </div>
+
+    <!-- РОЗХІД -->
+    <div v-if="showRozxid" class="field">
+      <label>Розхід:</label>
+      <div class="col">
+        <div v-for="(r, i) in f.rozxid" :key="i" class="col" style="gap:6px">
+          <select v-model="r.type" :class="{ empty: !r.type }">
+            <option value="" disabled hidden>Оберіть зі списку</option>
+            <option v-for="o in lists.ammo" :key="o" :value="o">{{ o }}</option>
+          </select>
+          <div class="row">
+            <input v-model="r.quantity" @input="r.quantity = digits($event.target.value, 4)" inputmode="numeric" placeholder="Кількість">
+            <button type="button" class="btn danger small shrink" @click="f.rozxid.splice(i, 1)">✕</button>
+          </div>
+        </div>
+        <button type="button" class="btn small add" @click="f.rozxid.push({ type: '', quantity: '' })">+ Додати розхід</button>
+      </div>
+    </div>
+
+    <!-- ОПИС: вибух -->
+    <div v-if="f.result === 'вибух'" class="field">
+      <label>Опис:</label>
+      <div class="row">
+        <span class="prefix">А-</span><input v-model="f.angle" @input="f.angle = deg($event.target.value)" inputmode="numeric" placeholder="360">
+        <span class="prefix">Д-</span><input v-model="f.distance" @input="f.distance = digits($event.target.value, 5)" inputmode="numeric" placeholder="00000">
+      </div>
+      <div class="row">
+        <input value="вибух" readonly class="fixed">
+        <select v-model="f.explosionCount" :class="{ empty: !f.explosionCount }">
+          <option value="" disabled hidden>Кількість</option>
+          <option v-for="n in 9" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <select v-model="f.explosionPlace" :class="{ empty: !f.explosionPlace }">
+          <option value="" disabled hidden>Місце</option>
+          <option value="на землі">на землі</option>
+          <option value="у повітрі">у повітрі</option>
+        </select>
+      </div>
+      <input v-model="f.explosionStatus" placeholder="Стан справ на ОКІ" maxlength="64">
+    </div>
+
+    <!-- ОПИС: не застосовувалась -->
+    <div v-else-if="f.result === 'не застосовувалась'" class="field">
+      <label>Опис:</label>
+      <div v-if="!notDetected" class="row">
+        <span class="prefix">А-</span><input v-model="f.angle" @input="f.angle = deg($event.target.value)" inputmode="numeric" placeholder="360">
+        <span class="prefix">Д-</span><input v-model="f.distance" @input="f.distance = digits($event.target.value, 5)" inputmode="numeric" placeholder="00000">
+        <span class="prefix">К-</span><input v-model="f.krok" @input="f.krok = deg($event.target.value)" inputmode="numeric" placeholder="360">
+      </div>
+      <div class="row">
+        <select v-model="f.detectionMode" :class="{ empty: !f.detectionMode }">
+          <option value="" disabled hidden>Виявлено / не виявлено</option>
+          <option value="акустично">акустично</option>
+          <option value="візуально">візуально</option>
+          <option value="акустично/візуально не виявлено">акустично/візуально не виявлено</option>
+        </select>
+        <select v-if="!notDetected" v-model="f.targetCount" :class="{ empty: !f.targetCount }" class="shrink" style="width:90px">
+          <option value="" disabled hidden>Кільк.</option>
+          <option v-for="n in 9" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <select v-if="!notDetected" v-model="f.targetClass" :class="{ empty: !f.targetClass }" class="shrink" style="width:100px">
+          <option value="" disabled hidden>Клас</option>
+          <option value="БПЛА">БПЛА</option>
+          <option value="КР">КР</option>
+        </select>
+      </div>
+      <select v-if="!notDetected && f.targetClass === 'БПЛА'" v-model="f.type" :class="{ empty: !f.type }">
+        <option value="" disabled hidden>Тип БПЛА</option>
+        <option v-for="o in lists.uav" :key="o" :value="o">{{ o }}</option>
+      </select>
+    </div>
+
+    <!-- ОПИС: застосовувалась -->
+    <div v-else-if="f.result" class="field">
+      <label>Опис:</label>
+      <div class="row">
+        <span class="prefix">А-</span><input v-model="f.angle" @input="f.angle = deg($event.target.value)" inputmode="numeric" placeholder="360">
+        <span class="prefix">Д-</span><input v-model="f.distance" @input="f.distance = digits($event.target.value, 5)" inputmode="numeric" placeholder="00000">
+        <span class="prefix">К-</span><input v-model="f.krok" @input="f.krok = deg($event.target.value)" inputmode="numeric" placeholder="360">
+      </div>
+      <div class="row">
+        <input v-if="f.result === 'не знищено'" value="обстріляно" readonly class="fixed">
+        <input v-else-if="f.result === 'ЗНИЩЕНО'" value="ЗНИЩЕНО" readonly class="fixed">
+        <select v-model="f.targetCount" :class="{ empty: !f.targetCount }">
+          <option value="" disabled hidden>Кількість</option>
+          <option v-for="n in 9" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <select v-model="f.targetClass" :class="{ empty: !f.targetClass }">
+          <option value="" disabled hidden>Клас</option>
+          <option value="БПЛА">БПЛА</option>
+          <option value="КР">КР</option>
+        </select>
+      </div>
+      <select v-if="f.targetClass === 'БПЛА'" v-model="f.type" :class="{ empty: !f.type }">
+        <option value="" disabled hidden>Тип БПЛА</option>
+        <option v-for="o in lists.uav" :key="o" :value="o">{{ o }}</option>
+      </select>
+    </div>
+
+    <!-- КОМЕНТАР -->
+    <div class="field">
+      <label for="comment">Коментар:</label>
+      <textarea id="comment" v-model="f.comment" rows="3" placeholder="Додаткові відомості…" maxlength="1000"></textarea>
+    </div>
+
+    <!-- ОСОБОВИЙ СКЛАД -->
+    <div class="field">
+      <label>Особовий склад:</label>
+      <div class="col">
+        <div v-for="(p, i) in f.personnel" :key="i" class="row">
+          <select v-model="p.rank" :class="{ empty: !p.rank }" class="shrink" style="width:120px">
+            <option value="" disabled hidden>Звання</option>
+            <option v-for="o in lists.rank" :key="o" :value="o">{{ o }}</option>
+          </select>
+          <input v-model="p.pib" placeholder="Прізвище І.Б." maxlength="60">
+          <button type="button" class="btn danger small shrink" @click="f.personnel.splice(i, 1)">✕</button>
+        </div>
+        <button type="button" class="btn small add" @click="f.personnel.push({ rank: '', pib: '' })">+ Додати особовий склад</button>
+      </div>
+    </div>
+
+    <!-- ПЕРЕГЛЯД -->
+    <div class="field">
+      <label>Попередній перегляд:</label>
+      <pre class="preview">{{ reportText }}</pre>
+    </div>
+
+    <ul v-if="showErr && errors.length" class="errors"><li v-for="e in errors" :key="e">{{ e }}</li></ul>
+
+    <div class="btns">
+      <button type="button" class="btn primary" :disabled="sending" @click="send">{{ sending ? 'Надсилання…' : 'Надіслати на КП' }}</button>
+      <div class="row">
+        <button type="button" class="btn" @click="copy">Скопіювати</button>
+        <button type="button" class="btn" @click="clearForm(true)">Очистити форму</button>
+      </div>
+    </div>
+  </div>
+
+  <div v-if="toast" :class="['toast', toast.kind]">{{ toast.text }}</div>
+</div>
+<script src="form.js"></script>
+</body>
+</html>
