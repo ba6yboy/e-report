@@ -5,7 +5,7 @@
 // Цей ключ публічний, його можна викладати на GitHub Pages: без коду доступу чи входу адміна
 // він не дає доступу до жодних даних (див. supabase/schema.sql).
 window.APP_CONFIG = {
-  SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
-  SUPABASE_ANON_KEY: 'YOUR-PUBLISHABLE-OR-ANON-KEY',
+  SUPABASE_URL: 'https://eqwoclvvxuvdvqjfmkfa.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_FGxyBao4xmKIeO1pPuf36w_126ujDkL',
   REGION: 'Сумська',
 };
