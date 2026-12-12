@@ -89,7 +89,8 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
   const cfg = window.APP_CONFIG || {};
   const configMissing = !cfg.SUPABASE_URL || /YOUR-/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY);
   const sb = configMissing ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-  const LS = { code: 'rf_code', lists: 'rf_lists', form: 'rf_form', outbox: 'rf_outbox' };
+  // Окремі ключі для v2: доповіді з черги v1 (інша база, інші id розрахунків) не потраплять у v2.
+  const LS = { code: 'rf2_code', lists: 'rf2_lists', form: 'rf2_form', outbox: 'rf2_outbox' };
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
   const store = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
@@ -155,6 +156,20 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
           return { cp, crews: crews.map(c => ({ id: c.id, label: n[c.name] > 1 ? `${c.name} · ${c.unit}` : c.name })) };
         });
       },
+      // Розхід, який підставляється за обраною зброєю (прив'язка зброя → розхід задається в адмін-панелі).
+      // Один пункт → рядок з цим набоєм/снарядом; кілька (напр. ПЗРК) → рядок з вибором лише з них.
+      weaponAmmo() { return (this.lists && this.lists.weaponAmmo) || {}; },
+      autoRozxid() {
+        const out = [], seen = new Set();
+        for (const w of new Set(this.f.weapons.filter(Boolean))) {
+          const m = (this.weaponAmmo[w] || []).filter(a => this.lists.ammo.includes(a));
+          if (!m.length) continue;
+          const row = m.length === 1 ? { key: 'a:' + m[0], type: m[0], weapon: '' } : { key: 'w:' + w, type: '', weapon: w };
+          if (!seen.has(row.key)) { seen.add(row.key); out.push(row); }
+        }
+        return out;
+      },
+      autoRozxidKey() { return this.autoRozxid.map(r => r.key).join('\n'); },
       cpLabel() { return this.crew ? `ПУ-${cpName(this.crew.cp)}` : ''; },
       notDetected() { return this.f.result === 'не застосовувалась' && this.f.detectionMode === 'акустично/візуально не виявлено'; },
       showHeight() { return !this.notDetected && this.f.result !== 'вибух'; },
@@ -169,6 +184,7 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
         if (!f.result) e.push('Оберіть результат');
         if (f.result && f.result !== 'не застосовувалась' && !f.weapons.some(Boolean)) e.push('Оберіть зброю');
         if (f.date && f.date > today()) e.push('Дата в майбутньому');
+        if (this.showRozxid && f.rozxid.some(r => !r.type && parseInt(r.quantity, 10) > 0)) e.push('Оберіть тип розходу');
         return e;
       },
     },
@@ -176,11 +192,13 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
       f: { deep: true, handler(v) { store(LS.form, v); } },
       outbox: { deep: true, handler(v) { store(LS.outbox, v); } },
       'f.result'(v) { if (v === 'вибух') { this.f.height = ''; this.f.krok = ''; } },
+      autoRozxidKey() { this.syncRozxid(); },
       'f.targetClass'(v) { if (v !== 'БПЛА') this.f.type = ''; },
       // Якщо пошук лишив один розрахунок, обираємо його одразу.
       crewFiltered(list) { if (this.crewQuery.trim() && list.length === 1) this.f.crewId = list[0].id; },
     },
     async mounted() {
+      this.syncRozxid();
       if (this.code) await this.login(this.code, true);
       this.flushOutbox();
       window.addEventListener('online', () => { this.refreshLists(); this.flushOutbox(); });
@@ -191,6 +209,31 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
       digits(v, n) { return String(v).replace(/\D/g, '').slice(0, n); },
       deg(v) { const d = String(v).replace(/\D/g, '').slice(0, 3); return d && +d > 360 ? '360' : d; },
       setNow() { const d = new Date(); this.f.time = `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (!this.f.date) this.f.date = today(); },
+      // Пункти розходу для рядка: для рядка зброї з кількома варіантами лише вони, інакше весь список.
+      rozxidOptions(r) {
+        const m = r.weapon && this.weaponAmmo[r.weapon];
+        return m && m.length ? m : this.lists.ammo;
+      },
+      // Додає рядки розходу для обраної зброї і прибирає порожні рядки зброї, яку зняли.
+      // Рядки, де вже вписано кількість, не чіпаємо.
+      syncRozxid() {
+        const want = this.autoRozxid, keys = new Set(want.map(w => w.key));
+        const filled = r => String(r.quantity || '').trim() !== '';
+        const rows = [];
+        for (const r of this.f.rozxid) {
+          if (!r.auto || keys.has(r.auto)) rows.push(r);
+          else if (filled(r)) rows.push({ type: r.type, quantity: r.quantity }); // зброю зняли, але кількість є: лишаємо як звичайний рядок
+        }
+        for (const w of want) {
+          if (rows.some(r => r.auto === w.key || (w.type && r.type === w.type))) continue;
+          const row = { type: w.type, quantity: '', auto: w.key, weapon: w.weapon };
+          const free = rows.findIndex(r => !r.auto && !r.type && !filled(r));
+          if (free >= 0) rows.splice(free, 1, row); else rows.push(row);
+        }
+        if (!rows.length) rows.push({ type: '', quantity: '' });
+        const same = rows.length === this.f.rozxid.length && rows.every((r, i) => r === this.f.rozxid[i]);
+        if (!same) this.f.rozxid = rows;
+      },
       notify(text, kind = 'ok', ms = 3500) { this.toast = { text, kind }; clearTimeout(this._t); this._t = setTimeout(() => (this.toast = null), ms); },
 
       async login(code, silent) {
@@ -223,6 +266,7 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
         this.outbox.push(item);
         const keep = { crewId: this.f.crewId, np: this.f.np, weapons: this.f.weapons.filter(Boolean), personnel: this.f.personnel };
         this.f = emptyForm(keep);
+        this.syncRozxid();
         this.showErr = false;
         const ok = await this.flushOutbox(true);
         if (ok) this.notify('Доповідь надіслано на КП для погодження ✓');
@@ -252,6 +296,7 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
       clearForm(ask) {
         if (ask && !confirm('Очистити форму? Розрахунок і особовий склад залишаться.')) return;
         this.f = emptyForm({ crewId: this.f.crewId, personnel: this.f.personnel });
+        this.syncRozxid();
         this.showErr = false;
       },
     },
