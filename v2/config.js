@@ -8,4 +8,7 @@ window.APP_CONFIG = {
   SUPABASE_URL: 'https://eqwoclvvxuvdvqjfmkfa.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_FGxyBao4xmKIeO1pPuf36w_126ujDkL',
   REGION: 'Сумська',
+  // Номер WhatsApp для повідомлень про помилки (показується у попередженні вгорі форми).
+  // Впишіть у міжнародному форматі, напр. '+380 67 123 45 67'.
+  WHATSAPP_PHONE: '+38 (068) 341-41-94',
 };

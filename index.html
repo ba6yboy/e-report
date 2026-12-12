@@ -11,6 +11,24 @@
   <script src="https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.global.prod.js"></script>
 </head>
 <body>
+<div class="wrap notice-wrap">
+  <div class="notice" role="alert">
+    <span class="notice-icon" aria-hidden="true">⚠</span>
+    <div>
+      <b>Увага!</b> Дані у списках можуть бути неповні або містити помилки.
+      Якщо ви виявили помилку чи не знайшли потрібне значення, звертайтеся у WhatsApp:
+      <a id="wa-link" class="notice-phone" target="_blank" rel="noopener"></a>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    var phone = (window.APP_CONFIG && window.APP_CONFIG.WHATSAPP_PHONE) || '';
+    var a = document.getElementById('wa-link');
+    a.textContent = phone;
+    a.href = 'https://wa.me/' + phone.replace(/\D/g, '');
+  })();
+</script>
 <div id="app" class="wrap" v-cloak>
 
   <!-- ===== Вхід за кодом доступу ===== -->
