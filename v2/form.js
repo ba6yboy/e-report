@@ -1,5 +1,5 @@
 'use strict';
-// Форма доповіді «Застосування». Списки беруться з Supabase (функція form_lists),
+// Форма доповіді «Застосування». Списки беруться з бази (функція form_lists),
 // готова доповідь надсилається функцією submit_report на КП розрахунку, де її погоджують (v2).
 
 const RESULTS = ['не застосовувалась', 'не знищено', 'ЗНИЩЕНО', 'вибух'];
@@ -87,8 +87,12 @@ if (typeof module !== 'undefined') module.exports = { buildReportText, cpName, R
 // ===================== Інтерфейс (лише в браузері) =====================
 if (typeof window !== 'undefined' && window.Vue) (function () {
   const cfg = window.APP_CONFIG || {};
-  const configMissing = !cfg.SUPABASE_URL || /YOUR-/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY);
-  const sb = configMissing ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  // API бази: за замовчуванням той самий сервер, з якого відкрито форму (/rest/v1).
+  // Старі налаштування (SUPABASE_URL / SUPABASE_ANON_KEY) теж підтримуються, щоб форму можна було оновити заздалегідь.
+  const apiUrl = cfg.API_URL || cfg.SUPABASE_URL || (location.protocol.startsWith('http') ? location.origin : '');
+  const apiKey = cfg.API_URL ? 'form' : (cfg.SUPABASE_ANON_KEY || 'form');
+  const configMissing = !apiUrl || /YOUR-/.test(apiUrl + apiKey);
+  const sb = configMissing ? null : window.supabase.createClient(apiUrl, apiKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
   // Окремі ключі для v2: доповіді з черги v1 (інша база, інші id розрахунків) не потраплять у v2.
   const LS = { code: 'rf2_code', lists: 'rf2_lists', form: 'rf2_form', outbox: 'rf2_outbox' };
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
