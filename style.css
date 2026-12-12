@@ -88,3 +88,14 @@ tr.off td { opacity: .5; }
 .addrow > .btn { flex: 0 0 auto; }
 details.report { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface-2); }
 details.report summary { cursor: pointer; }
+
+/* Попередження вгорі сторінки */
+.wrap.notice-wrap { padding-bottom: 0; }
+.notice {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 11px 14px; border-radius: 12px; font-size: 14px; line-height: 1.45;
+  background: rgba(251, 179, 21, .10); border: 1px solid var(--warning); color: var(--text-primary);
+}
+.notice b { color: var(--warning); }
+.notice-icon { color: var(--warning); font-size: 18px; line-height: 1.2; }
+.notice-phone { color: var(--warning); font-weight: 600; white-space: nowrap; }
