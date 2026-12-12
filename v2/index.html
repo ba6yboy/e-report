@@ -144,9 +144,10 @@
       <label>Розхід:</label>
       <div class="col">
         <div v-for="(r, i) in f.rozxid" :key="i" class="col" style="gap:6px">
-          <select v-model="r.type" :class="{ empty: !r.type }">
-            <option value="" disabled hidden>Оберіть зі списку</option>
-            <option v-for="o in lists.ammo" :key="o" :value="o">{{ o }}</option>
+          <select v-model="r.type" :class="{ empty: !r.type, invalid: showErr && !r.type && r.quantity }">
+            <option value="" disabled hidden>{{ r.weapon ? 'Оберіть розхід: ' + r.weapon : 'Оберіть зі списку' }}</option>
+            <option v-for="o in rozxidOptions(r)" :key="o" :value="o">{{ o }}</option>
+            <option v-if="r.type && !rozxidOptions(r).includes(r.type)" :value="r.type">{{ r.type }}</option>
           </select>
           <div class="row">
             <input v-model="r.quantity" @input="r.quantity = digits($event.target.value, 4)" inputmode="numeric" placeholder="Кількість">
