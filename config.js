@@ -4,11 +4,9 @@
 //   SUPABASE_ANON_KEY — publishable key (sb_publishable_...) або anon public key (eyJ...).
 // Цей ключ публічний, його можна викладати на GitHub Pages: без коду доступу чи входу адміна
 // він не дає доступу до жодних даних (див. supabase/schema.sql).
-// Власний сервер: коли на ньому ввімкнено публічну адресу форми (FORM_DOMAIN), заповніть API_URL
-// (лише https і лише публічна адреса: телефони розрахунків без VPN приватну 10.x.x.x не бачать).
-// Щойно API_URL заповнено, рядки SUPABASE_* не використовуються.
+// Доповіді йдуть у цю хмарну базу, сервер сайту забирає їх звідти кожні 10 с.
+// Списки форми і код доступу сервер передає сюди сам (ведуться на сайті в «Керування»).
 window.APP_CONFIG = {
-  API_URL: '',            // напр. 'https://203.0.113.10'
   SUPABASE_URL: 'https://eqwoclvvxuvdvqjfmkfa.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_FGxyBao4xmKIeO1pPuf36w_126ujDkL',
   REGION: 'Сумська',
