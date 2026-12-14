@@ -227,6 +227,7 @@
       </div>
       <div class="row">
         <input v-if="f.result === 'не знищено'" value="обстріляно" readonly class="fixed">
+        <input v-else-if="f.result === 'УРАЖЕНО/ПОШКОДЖЕНО'" value="УРАЖЕНО/ПОШКОДЖЕНО" readonly class="fixed">
         <input v-else-if="f.result === 'ЗНИЩЕНО'" value="ЗНИЩЕНО" readonly class="fixed">
         <select v-model="f.targetCount" :class="{ empty: !f.targetCount }">
           <option value="" disabled hidden>Кількість</option>
