@@ -29,7 +29,7 @@ function buildReportText(f, crew, region) {
     let s = '';
     if (f.targetCount) s += ` ${f.targetCount}`;
     if (f.targetClass) s += ` ${f.targetClass}`;
-    if (f.targetClass === 'БПЛА' && f.type) s += ` ${f.type}`;
+    if ((f.targetClass === 'БПЛА' || f.targetClass === 'КР') && f.type) s += ` ${f.type}`;
     return s;
   };
 
@@ -198,7 +198,7 @@ if (typeof window !== 'undefined' && window.Vue) (function () {
       outbox: { deep: true, handler(v) { store(LS.outbox, v); } },
       'f.result'(v) { if (v === 'вибух') { this.f.height = ''; this.f.krok = ''; } },
       autoRozxidKey() { this.syncRozxid(); },
-      'f.targetClass'(v) { if (v !== 'БПЛА') this.f.type = ''; },
+      'f.targetClass'(v, old) { if (v !== old) this.f.type = ''; },
       // Якщо пошук лишив один розрахунок, обираємо його одразу.
       crewFiltered(list) { if (this.crewQuery.trim() && list.length === 1) this.f.crewId = list[0].id; },
     },

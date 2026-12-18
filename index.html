@@ -5,16 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>Є-Доповідь | Застосування</title>
-  <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="manifest" href="site.webmanifest">
-  <meta name="theme-color" content="#111214">
   <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <script src="config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.global.prod.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="vendor/vue.global.prod.js"></script>
 </head>
 <body>
 <div class="wrap notice-wrap">
@@ -22,7 +17,7 @@
     <span class="notice-icon" aria-hidden="true">⚠</span>
     <div>
       <b>Увага!</b> Дані у списках можуть бути неповні або містити помилки.
-      Якщо Ви виявили помилку чи не знайшли потрібне значення, звертайтеся у WhatsApp:
+      Якщо ви виявили помилку чи не знайшли потрібне значення, звертайтеся у WhatsApp:
       <a id="wa-link" class="notice-phone" target="_blank" rel="noopener"></a>
     </div>
   </div>
@@ -40,7 +35,7 @@
   <!-- ===== Вхід за кодом доступу ===== -->
   <div v-if="!lists" class="card">
     <h1>ДОПОВІДЬ «ЗАСТОСУВАННЯ»</h1>
-    <div v-if="configMissing" class="banner err">Сайт ще не налаштований: заповніть config.js (адреса і ключ Supabase).</div>
+    <div v-if="configMissing" class="banner err">Сайт ще не налаштований: вкажіть API_URL у config.js.</div>
     <form @submit.prevent="login(codeInput)">
       <div class="field">
         <label for="code">Код доступу</label>
@@ -215,6 +210,10 @@
         <option value="" disabled hidden>Тип БПЛА</option>
         <option v-for="o in lists.uav" :key="o" :value="o">{{ o }}</option>
       </select>
+      <select v-if="!notDetected && f.targetClass === 'КР' && lists.kr && lists.kr.length" v-model="f.type" :class="{ empty: !f.type }">
+        <option value="" disabled hidden>Тип КР</option>
+        <option v-for="o in lists.kr" :key="o" :value="o">{{ o }}</option>
+      </select>
     </div>
 
     <!-- ОПИС: застосовувалась -->
@@ -242,6 +241,10 @@
       <select v-if="f.targetClass === 'БПЛА'" v-model="f.type" :class="{ empty: !f.type }">
         <option value="" disabled hidden>Тип БПЛА</option>
         <option v-for="o in lists.uav" :key="o" :value="o">{{ o }}</option>
+      </select>
+      <select v-if="f.targetClass === 'КР' && lists.kr && lists.kr.length" v-model="f.type" :class="{ empty: !f.type }">
+        <option value="" disabled hidden>Тип КР</option>
+        <option v-for="o in lists.kr" :key="o" :value="o">{{ o }}</option>
       </select>
     </div>
 
