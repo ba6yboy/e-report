@@ -22,5 +22,4 @@ jobs:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
           GITLAB_PROJECT: ${{ vars.GITLAB_PROJECT }}
         run: |
-          git push "https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_PROJECT}.git" HEAD:refs/heads/main
           git push --force "https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_PROJECT}.git" HEAD:refs/heads/main
