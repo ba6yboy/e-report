@@ -1,0 +1,25 @@
+# Після кожної зміни в main копіює репозиторій на GitLab (резервна копія форми).
+# Потрібні налаштування в GitHub → Settings → Secrets and variables → Actions:
+#   секрет  GITLAB_TOKEN    — Project Access Token з GitLab (роль Maintainer, права write_repository)
+#   змінна  GITLAB_PROJECT  — шлях проєкту на GitLab, напр. mylogin/e-report
+name: Mirror to GitLab
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    if: ${{ vars.GITLAB_PROJECT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_PROJECT: ${{ vars.GITLAB_PROJECT }}
+        run: |
+          git push "https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_PROJECT}.git" HEAD:refs/heads/main
