@@ -15,7 +15,7 @@ function formatDate(iso) {
 }
 
 // Текст доповіді. Формат той самий, що в rew_1, з такими змінами:
-// заголовок з КП, "Розрахунок:" замість "Позивний:", область фіксована, витрата з "шт.".
+// заголовок з КП, "Розрахунок:" замість "Позивний:", область фіксована, витрата з "од." (ЗКР і НБЖ — лише число).
 function buildReportText(f, crew, region) {
   const notDetected = f.result === 'не застосовувалась' && f.detectionMode === 'акустично/візуально не виявлено';
   let angle = f.angle, distance = f.distance, height = f.height, krok = f.krok;
@@ -78,7 +78,7 @@ function buildReportText(f, crew, region) {
       if (!r.type || isNaN(q) || q <= 0) continue;
       grouped[r.type] = (grouped[r.type] || 0) + q;
     }
-    for (const [t, q] of Object.entries(grouped)) lines.push(`${t} - ${q} шт.`);
+    for (const [t, q] of Object.entries(grouped)) lines.push(/ЗКР|НБЖ|НДЖ/i.test(t) ? `${t} - ${q}` : `${t} - ${q} од.`);
   }
   return lines.join('\n');
 }
