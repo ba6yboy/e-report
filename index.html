@@ -18,16 +18,28 @@
     <div>
       <b>Увага!</b> Дані у списках можуть бути неповні або містити помилки.
       Якщо Ви виявили помилку чи не знайшли потрібне значення, звертайтеся у WhatsApp:
-      <a id="wa-link" class="notice-phone" target="_blank" rel="noopener"></a>
+      <span id="wa-links"></span>
     </div>
   </div>
 </div>
 <script>
   (function () {
-    var phone = (window.APP_CONFIG && window.APP_CONFIG.WHATSAPP_PHONE) || '';
-    var a = document.getElementById('wa-link');
-    a.textContent = phone;
-    a.href = 'https://wa.me/' + phone.replace(/\D/g, '');
+    // WHATSAPP_PHONE у config.js: один номер рядком або кілька номерів списком.
+    var cfg = (window.APP_CONFIG && window.APP_CONFIG.WHATSAPP_PHONE) || [];
+    var phones = (Array.isArray(cfg) ? cfg : [cfg])
+      .map(function (p) { return String(p).trim(); })
+      .filter(function (p) { return p.replace(/\D/g, '').length > 0; });
+    var box = document.getElementById('wa-links');
+    phones.forEach(function (phone, i) {
+      if (i > 0) box.appendChild(document.createTextNode(i === phones.length - 1 ? ' або ' : ', '));
+      var a = document.createElement('a');
+      a.className = 'notice-phone';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = phone;
+      a.href = 'https://wa.me/' + phone.replace(/\D/g, '');
+      box.appendChild(a);
+    });
   })();
 </script>
 <div id="app" class="wrap" v-cloak>
