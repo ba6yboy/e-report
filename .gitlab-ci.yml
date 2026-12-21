@@ -1,0 +1,15 @@
+# Резервна копія форми на GitLab Pages.
+# Публікує всі файли сайту (крім службових, що починаються з крапки) у папку public.
+# Форма працює з тією ж хмарною Supabase, що й на GitHub Pages.
+pages:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - mkdir -p /tmp/site
+    - cp -r * /tmp/site/
+    - mv /tmp/site public
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
